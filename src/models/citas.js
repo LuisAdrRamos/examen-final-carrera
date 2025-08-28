@@ -5,8 +5,7 @@ const citasSchema = new Schema({
     descripcion: { type: String, trim: true, maxlength: 100 },
     paciente: { type: mongoose.Schema.Types.ObjectId, ref: 'Pacientes', required: true },
     especialidad: { type: mongoose.Schema.Types.ObjectId, ref: 'Especialidades', required: true },
-    fecha: { type: Date, required: true }, // día y hora de la cita
-    estado: { type: String, enum: ['PENDIENTE', 'CONFIRMADA', 'CANCELADA'], default: 'PENDIENTE' }
+    fecha: { type: Date, required: true }
 }, { timestamps: true });
 
 // Evitar duplicados exactos (mismo paciente, misma especialidad, misma fecha)

@@ -9,11 +9,11 @@ const isValidDate = (d) => !Number.isNaN(new Date(d).getTime());
 
 /**
  * POST /api/citas
- * Body: { codigo, descripcion?, paciente, especialidad, fecha, estado? }
+ * Body: { codigo, descripcion?, paciente, especialidad, fecha }
  */
 export const crearCita = async (req, res) => {
   try {
-    const { codigo, descripcion, paciente, especialidad, fecha, estado } = req.body;
+    const { codigo, descripcion, paciente, especialidad, fecha } = req.body;
 
     // Validaciones explícitas (tu estilo)
     if (!codigo || !paciente || !especialidad || !fecha) {
@@ -39,12 +39,6 @@ export const crearCita = async (req, res) => {
     // Validar fecha
     if (!isValidDate(fecha)) return res.status(400).json({ msg: "Fecha inválida" });
 
-    // Validar estado (opcional; por defecto el esquema usa 'PENDIENTE')
-    const estadosValidos = ["PENDIENTE", "CONFIRMADA", "CANCELADA"];
-    if (estado && !estadosValidos.includes(estado)) {
-      return res.status(400).json({ msg: "Estado inválido" });
-    }
-
     // Unicidad por codigo
     const existeCodigo = await Cita.findOne({ codigo: codigo.trim() }).lean();
     if (existeCodigo) {
@@ -67,7 +61,6 @@ export const crearCita = async (req, res) => {
       paciente,
       especialidad,
       fecha: new Date(fecha),
-      estado
     });
 
     const guardada = await nueva.save();
@@ -84,16 +77,15 @@ export const crearCita = async (req, res) => {
 
 /**
  * GET /api/citas
- * Query opcionales: paciente, especialidad, estado, desde, hasta
+ * Query opcionales: paciente, especialidad, desde, hasta
  */
 export const verCitas = async (req, res) => {
   try {
-    const { paciente, especialidad, estado, desde, hasta } = req.query;
+    const { paciente, especialidad, desde, hasta } = req.query;
     const filtro = {};
 
     if (paciente && mongoose.Types.ObjectId.isValid(paciente)) filtro.paciente = paciente;
     if (especialidad && mongoose.Types.ObjectId.isValid(especialidad)) filtro.especialidad = especialidad;
-    if (estado) filtro.estado = estado;
 
     if (desde || hasta) {
       filtro.fecha = {};
@@ -141,12 +133,12 @@ export const detalleCita = async (req, res) => {
 
 /**
  * PUT /api/citas/:id
- * Body: { codigo, descripcion?, paciente, especialidad, fecha, estado? }
+ * Body: { codigo, descripcion?, paciente, especialidad, fecha }
  */
 export const actualizarCita = async (req, res) => {
   try {
     const { id } = req.params;
-    const { codigo, descripcion, paciente, especialidad, fecha, estado } = req.body;
+    const { codigo, descripcion, paciente, especialidad, fecha } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ msg: "ID de cita no válido" });
@@ -172,12 +164,6 @@ export const actualizarCita = async (req, res) => {
     if (!especialidadDoc) return res.status(404).json({ msg: "Especialidad no encontrada" });
 
     if (!isValidDate(fecha)) return res.status(400).json({ msg: "Fecha inválida" });
-
-    // Estado válido (si viene)
-    const estadosValidos = ["PENDIENTE", "CONFIRMADA", "CANCELADA"];
-    if (estado && !estadosValidos.includes(estado)) {
-      return res.status(400).json({ msg: "Estado inválido" });
-    }
 
     // Conflictos:
     // 1) Código único en otra cita
@@ -208,7 +194,6 @@ export const actualizarCita = async (req, res) => {
         paciente,
         especialidad,
         fecha: new Date(fecha),
-        ...(estado ? { estado } : {})
       },
       { new: true }
     );
