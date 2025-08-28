@@ -1,0 +1,323 @@
+config:
+  target: "https://examen-fin-carrera-ou8f.onrender.com"
+  # Puedes correr en local con: artillery run -e local test-performance.yml
+  environments:
+    local:
+      target: "http://localhost:3000"
+  phases:
+    - duration: 60
+      arrivalRate: 10
+      name: "Carga baja"
+    - duration: 120
+      arrivalRate: 20
+      name: "Carga media"
+    - duration: 60
+      arrivalRate: 50
+      name: "Carga alta"
+  http:
+    timeout: 20
+  plugins:
+    expect: {}   # assertions de estado
+  # Variables comunes opcionales
+  variables:
+    pass: "Secret123!"
+scenarios:
+  # ────────────────────────────────────────────────────────────────────────────────
+  # Escenario 1: Registro + Login (captura token)
+  # ────────────────────────────────────────────────────────────────────────────────
+  - name: "Registro y Login"
+    flow:
+      - log: "Registro de usuario"
+      - post:
+          url: "/api/usuarios/registro"
+          json:
+            nombre: "Perf"
+            apellido: "User"
+            email: "perf_{{$randomString}}@example.com"
+            password: "{{ pass }}"
+          expect:
+            - statusCode:
+                oneOf: [201, 400] # 400 si ya existe con el mismo email por colisiones
+      - log: "Login de usuario"
+      - post:
+          url: "/api/usuarios/login"
+          json:
+            email: "{{ last_response.request.body.json.email }}"
+            password: "{{ pass }}"
+          capture:
+            - json: "$.token"
+              as: "token"
+          expect:
+            - statusCode: 200
+
+  # ────────────────────────────────────────────────────────────────────────────────
+  # Escenario 2: CRUD Pacientes (incluye login)
+  # ────────────────────────────────────────────────────────────────────────────────
+  - name: "Pacientes CRUD"
+    flow:
+      - post:
+          url: "/api/usuarios/registro"
+          json:
+            nombre: "Perf"
+            apellido: "User"
+            email: "perf_pac_{{$randomString}}@example.com"
+            password: "{{ pass }}"
+          expect:
+            - statusCode:
+                oneOf: [201, 400]
+      - post:
+          url: "/api/usuarios/login"
+          json:
+            email: "{{ last_response.request.body.json.email }}"
+            password: "{{ pass }}"
+          capture:
+            - json: "$.token"
+              as: "token"
+          expect:
+            - statusCode: 200
+
+      - log: "Crear paciente"
+      - post:
+          url: "/api/pacientes"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            nombre: "Maria"
+            apellido: "Gomez"
+            fecha_nacimiento: "1995-05-05"
+            genero: "F"
+            ciudad: "Quito"
+            direccion: "Av. Siempre Viva 123"
+            telefono: "09{{$randomNumber(10000000, 99999999)}}"
+            email: "maria{{$randomNumber(1000,9999)}}@example.com"
+          capture:
+            - json: "$.data._id"
+              as: "pacienteId"
+          expect:
+            - statusCode: 201
+
+      - get:
+          url: "/api/pacientes"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode: 200
+
+      - get:
+          url: "/api/pacientes/{{ pacienteId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode: 200
+
+      - put:
+          url: "/api/pacientes/{{ pacienteId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            nombre: "Maria"
+            apellido: "Gomez"
+            fecha_nacimiento: "1995-05-05"
+            genero: "F"
+            ciudad: "Quito"
+            direccion: "Av. Amazonía 456"
+            telefono: "09{{$randomNumber(10000000, 99999999)}}"
+            email: "maria_edit{{$randomNumber(1000,9999)}}@example.com"
+          expect:
+            - statusCode: 200
+
+      - delete:
+          url: "/api/pacientes/{{ pacienteId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode:
+                oneOf: [200, 404]  # bajo carga podría haberse eliminado en otra corrida
+
+  # ────────────────────────────────────────────────────────────────────────────────
+  # Escenario 3: CRUD Especialidades (incluye login)
+  # ────────────────────────────────────────────────────────────────────────────────
+  - name: "Especialidades CRUD"
+    flow:
+      - post:
+          url: "/api/usuarios/registro"
+          json:
+            nombre: "Perf"
+            apellido: "User"
+            email: "perf_esp_{{$randomString}}@example.com"
+            password: "{{ pass }}"
+          expect:
+            - statusCode:
+                oneOf: [201, 400]
+      - post:
+          url: "/api/usuarios/login"
+          json:
+            email: "{{ last_response.request.body.json.email }}"
+            password: "{{ pass }}"
+          capture:
+            - json: "$.token"
+              as: "token"
+          expect:
+            - statusCode: 200
+
+      - post:
+          url: "/api/especialidades"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            codigo: "ESP-{{$randomString}}"
+            nombre: "Cardiologia"
+            descripcion: "Atención del corazón"
+          capture:
+            - json: "$.especialidad._id"
+              as: "especialidadId"
+          expect:
+            - statusCode: 201
+
+      - get:
+          url: "/api/especialidades"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode: 200
+
+      - get:
+          url: "/api/especialidades/{{ especialidadId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode: 200
+
+      - put:
+          url: "/api/especialidades/{{ especialidadId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            codigo: "ESP-{{$randomString}}"
+            nombre: "Cardiologia"
+            descripcion: "Atención cardio y vascular"
+          expect:
+            - statusCode: 200
+
+      - delete:
+          url: "/api/especialidades/{{ especialidadId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode:
+                oneOf: [200, 404]
+
+  # ────────────────────────────────────────────────────────────────────────────────
+  # Escenario 4: CRUD Citas (incluye login y creación de paciente+especialidad)
+  # ────────────────────────────────────────────────────────────────────────────────
+  - name: "Citas CRUD"
+    flow:
+      - post:
+          url: "/api/usuarios/registro"
+          json:
+            nombre: "Perf"
+            apellido: "User"
+            email: "perf_cita_{{$randomString}}@example.com"
+            password: "{{ pass }}"
+          expect:
+            - statusCode:
+                oneOf: [201, 400]
+      - post:
+          url: "/api/usuarios/login"
+          json:
+            email: "{{ last_response.request.body.json.email }}"
+            password: "{{ pass }}"
+          capture:
+            - json: "$.token"
+              as: "token"
+          expect:
+            - statusCode: 200
+
+      # Crear especialidad
+      - post:
+          url: "/api/especialidades"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            codigo: "ESP-{{$randomString}}"
+            nombre: "Cardiologia"
+            descripcion: "Atención del corazón"
+          capture:
+            - json: "$.especialidad._id"
+              as: "especialidadId"
+          expect:
+            - statusCode: 201
+
+      # Crear paciente
+      - post:
+          url: "/api/pacientes"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            nombre: "Carlos"
+            apellido: "Lopez"
+            fecha_nacimiento: "1992-10-10"
+            genero: "M"
+            ciudad: "Guayaquil"
+            direccion: "Av. 9 de Octubre 999"
+            telefono: "09{{$randomNumber(10000000, 99999999)}}"
+            email: "carlos{{$randomNumber(1000,9999)}}@example.com"
+          capture:
+            - json: "$.data._id"
+              as: "pacienteId"
+          expect:
+            - statusCode: 201
+
+      # Crear cita
+      - post:
+          url: "/api/citas"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            codigo: "CITA-{{$randomString}}"
+            descripcion: "Control general"
+            paciente: "{{ pacienteId }}"
+            especialidad: "{{ especialidadId }}"
+            fecha: "{{ $isoDate(2, 'days') }}"
+            estado: "PENDIENTE"
+          capture:
+            - json: "$.cita._id"
+              as: "citaId"
+          expect:
+            - statusCode: 201
+
+      - get:
+          url: "/api/citas"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode: 200
+
+      - get:
+          url: "/api/citas/{{ citaId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode: 200
+
+      - put:
+          url: "/api/citas/{{ citaId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            codigo: "CITA-{{$randomString}}"
+            descripcion: "Control anual"
+            paciente: "{{ pacienteId }}"
+            especialidad: "{{ especialidadId }}"
+            fecha: "{{ $isoDate(3, 'days') }}"
+            estado: "CONFIRMADA"
+          expect:
+            - statusCode: 200
+
+      - delete:
+          url: "/api/citas/{{ citaId }}"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          expect:
+            - statusCode:
+                oneOf: [200, 404]
